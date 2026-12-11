@@ -1,5 +1,23 @@
-import puppeteer from "puppeteer";
+import puppeteer, { Page } from "puppeteer";
 import { IRates } from "../interfaces/rates.interface";
+
+const BOG_URL = "https://www.bog.gov.gh/treasury-and-the-markets/treasury-bill-rates/";
+// The BoG site is sometimes slower than Puppeteer's 30s default.
+const PAGE_TIMEOUT_MS = 90_000;
+const ATTEMPTS = 2;
+
+const openRatesPage = async (page: Page) => {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await page.goto(BOG_URL, { timeout: PAGE_TIMEOUT_MS, waitUntil: "domcontentloaded" });
+      await page.waitForSelector("#table_1", { timeout: PAGE_TIMEOUT_MS });
+      return;
+    } catch (error) {
+      if (attempt >= ATTEMPTS) throw error;
+      console.error(`BoG page attempt ${attempt} failed, retrying:`, String(error));
+    }
+  }
+};
 
 export class TBillScrapper {
   private Day: string[] = [];
@@ -9,17 +27,15 @@ export class TBillScrapper {
   constructor() {}
 
   protected initiateScrapping = async () => {
+    const browser = await puppeteer.launch({
+      headless: true,
+      executablePath: process.env.CHROME_PATH || undefined,
+      args: process.env.CI ? ["--no-sandbox", "--disable-setuid-sandbox"] : [],
+    });
+    // Close Chrome even when the page fails, or the open browser keeps the job alive until GitHub cancels it.
     try {
-      const browser = await puppeteer.launch({
-        headless: true,
-        executablePath: process.env.CHROME_PATH || undefined,
-        args: process.env.CI ? ["--no-sandbox", "--disable-setuid-sandbox"] : [],
-      });
       const page = await browser.newPage();
-      await page.goto(
-        "https://www.bog.gov.gh/treasury-and-the-markets/treasury-bill-rates/"
-      );
-      await page.waitForSelector("#table_1");
+      await openRatesPage(page);
       const t_BillTable = await page.$$("#table_1");
 
       for (const table of t_BillTable) {
@@ -47,9 +63,8 @@ export class TBillScrapper {
           }
         }
       }
+    } finally {
       await browser.close();
-    } catch (error) {
-      console.error(error);
     }
   };
   public async getTBill() {
@@ -70,7 +85,6 @@ export class TBillScrapper {
       
      
       return tBill;
-    } catch (error) {
     } finally {
       clearInterval(loadingInterval);
       console.log(`\n${this.getRandomEmoji()}  Done!`);

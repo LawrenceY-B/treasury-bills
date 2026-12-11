@@ -45,12 +45,12 @@ jobs:
           html_body: file://scrape-summary.html
 
       - name: Fallback failure summary
-        if: failure()
+        if: failure() || cancelled()
         run: |
           test -f scrape-summary.html || echo '<h2>The run failed before scraping</h2><p><a href="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}">View the logs</a></p>' > scrape-summary.html
 
       - name: Email the failure
-        if: failure()
+        if: failure() || cancelled()
         uses: dawidd6/action-send-mail@v22
         with:
           server_address: smtp.gmail.com
@@ -60,6 +60,6 @@ jobs:
           password: ${{ secrets.MAIL_PASSWORD }}
           from: T-bill scraper <${{ secrets.MAIL_USERNAME }}>
           to: ${{ secrets.MAIL_USERNAME }}
-          subject: T-bill / GSE scrape failed
+          subject: T-bill / GSE scrape failed or was cancelled
           html_body: file://scrape-summary.html
           body: "Logs: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
